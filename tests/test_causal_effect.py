@@ -204,6 +204,36 @@ def test_estimate_optimal_intervention_success():
     optimal_intervention = ce.estimate_optimal_intervention(X, 2, pred_model, 0, 0)
     assert optimal_intervention > 0.9 and optimal_intervention < 1.1
 
+
+def test_estimate_optimal_intervention_canceling_parent_weights():
+    # x2 = 1.0 * x0 - 1.0 * x1 + e2 has signed row sum 0 but is not a root node
+    rng = np.random.default_rng(0)
+    n = 1000
+    x0 = rng.uniform(1.0, 3.0, size=n)
+    x1 = rng.uniform(1.0, 3.0, size=n)
+    e2 = rng.uniform(-0.5, 0.5, size=n)
+    x2 = 1.0 * x0 - 1.0 * x1 + e2
+    y = 2.0 * x0 + 3.0 * x2
+    X = np.column_stack([x0, x1, x2, y])
+    B = np.array([
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+        [1.0, -1.0, 0.0, 0.0],
+        [2.0, 0.0, 3.0, 0.0],
+    ])
+    ce = CausalEffect(B)
+    pred_model = DummyPrediction(coef=np.array([2.0, 0.0, 3.0]), intercept=0.0)
+    desired = 10.0
+
+    c_opt = ce.estimate_optimal_intervention(X, 3, pred_model, 0, desired)
+
+    Ex = X.mean(axis=0)
+    En = Ex - np.dot(B, Ex)
+    propagated = ce._get_propagated_effects(En, 0, c_opt)
+    expected_y = np.dot(pred_model.coef_, propagated[:3]) + pred_model.intercept_
+    assert np.isclose(expected_y, desired)
+
+
 def test_estimate_optimal_intervention_invalid_input():
     # causal direction: x0 --> x1, x0 --> x2, x1 --> x2
     x0 = np.random.uniform(size=1000)

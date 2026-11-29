@@ -454,6 +454,16 @@ def test_calculate_distance_from_root_nodes():
     result = calculate_distance_from_root_nodes(adj)
     assert result == {0: [0], 1: [1], 2: [2], 3: [3]}
 
+    # canceling incoming edge weights should not be treated as a root node
+    adj = np.array([
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [1, -1, 0, 0],
+        [0, 0, 1, 0],
+    ])
+    result = calculate_distance_from_root_nodes(adj)
+    assert result == {0: [0, 1], 1: [2], 2: [3]}
+
     # exception: not square
     adj = np.array([
         [0, 0, 0, 0],
