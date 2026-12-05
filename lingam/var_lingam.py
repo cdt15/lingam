@@ -434,12 +434,16 @@ class VARLiNGAM:
 
     @property
     def residuals_(self):
-        """Residuals of regression.
+        """Residuals from the VAR component.
+
+        These residuals account for lagged effects and are the input to
+        the LiNGAM step that estimates contemporaneous effects.
 
         Returns
         -------
-        residuals_ : array-like, shape (n_samples)
-            Residuals of regression, where n_samples is the number of samples.
+        residuals_ : array-like, shape (n_samples - n_lags, n_features)
+            One row per observation after the initial lags and one column
+            per input variable. The number of lags used is ``n_lags``.
         """
         return self._residuals
 

@@ -183,8 +183,7 @@ Also, using the :attr:`~lingam.VARLiNGAM.adjacency_matrices_` properties, we can
 
 
 
-Using ``DirectLiNGAM`` for the ``residuals_`` properties, we can
-calculate B0 matrix.
+The :attr:`~lingam.VARLiNGAM.residuals_` attribute contains the residuals after the VAR component accounts for lagged predictors. DirectLiNGAM uses those residuals to estimate the contemporaneous effects in :math:`B_0`.
 
 .. code-block:: python
 
@@ -350,7 +349,7 @@ We can check the result by utility function.
 Probability
 -----------
 
-Using the :func:`~lingam.BootstrapResult.get_probabilities` method, we can get the probability of bootstrapping.
+The :meth:`~lingam.BootstrapResult.get_probabilities` method reports the fraction of bootstrap fits in which each edge's absolute coefficient exceeds the threshold. In this example, ``prob[0]`` reports selection frequencies for contemporaneous effects and ``prob[1]`` reports them for first-lag effects. These frequencies describe how stable the detected edges are across resamples. Testing a null hypothesis that a coefficient equals zero requires a separate inference procedure.
 
 .. code-block:: python
 
