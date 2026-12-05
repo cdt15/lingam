@@ -302,19 +302,22 @@ class BootstrapResult(object):
         return {"dag": dags, "count": counts.tolist()}
 
     def get_probabilities(self, min_causal_effect=None):
-        """Get bootstrap probability.
+        """Get the selection frequency of each edge across bootstrap fits.
+
+        Use these frequencies to describe the stability of detected edges.
+        A test of a specified zero-coefficient null requires a separate
+        inference procedure.
 
         Parameters
         ----------
         min_causal_effect : float, optional (default=None)
-            Threshold for detecting causal direction.
-            If float, then causal directions with absolute values of causal effects less than
-            ``min_causal_effect`` are excluded.
+            Count an edge when its absolute coefficient exceeds this
+            threshold. The default counts nonzero coefficients.
 
         Returns
         -------
         probabilities : array-like
-            List of bootstrap probability matrix.
+            Fraction of bootstrap fits that select each edge.
         """
         # check parameters
         if min_causal_effect is None:
