@@ -74,6 +74,7 @@ class VARLiNGAM:
         X: array-like, shape (n_samples, n_features)
             Training data, where ``n_samples`` is the number of samples
             and ``n_features`` is the number of features.
+            The feature columns must be linearly independent.
 
         returns
         -------
@@ -84,6 +85,13 @@ class VARLiNGAM:
         self._adjacency_matrices = None
 
         X = check_array(X)
+
+        # Test column rank without letting differences in units dominate the tolerance.
+        rank_input = X.astype(float, copy=False)
+        scales = np.max(np.abs(rank_input), axis=0)
+        scales[scales == 0] = 1
+        if np.linalg.matrix_rank(rank_input / scales) < X.shape[1]:
+            raise ValueError("X contains linearly dependent features. Remove redundant features before fitting.")
 
         lingam_model = self._lingam_model
         if lingam_model is None:

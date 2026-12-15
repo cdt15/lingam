@@ -2,6 +2,7 @@ import os
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from lingam.direct_lingam import DirectLiNGAM
 from lingam.var_lingam import VARLiNGAM
@@ -113,6 +114,26 @@ def test_fit_invalid():
         pass
     else:
         raise AssertionError
+
+
+@pytest.mark.parametrize("criterion", ["bic", None])
+@pytest.mark.parametrize("columns", [["x", "y"], ["y", "x"]])
+def test_fit_rejects_linearly_dependent_features(criterion, columns):
+    x = np.random.default_rng(0).random(80)
+    X = pd.DataFrame({"x": x, "y": 10 * x})[columns]
+
+    with pytest.raises(ValueError, match="linearly dependent"):
+        VARLiNGAM(criterion=criterion, random_state=0).fit(X)
+
+
+def test_fit_accepts_full_rank_features_at_different_scales():
+    x, noise = np.random.default_rng(131).laplace(size=(2, 300))
+    X = np.column_stack((x, 1e16 * (x + 1e-4 * noise)))
+
+    model = VARLiNGAM(prune=False, random_state=0).fit(X)
+
+    assert np.isfinite(model.adjacency_matrices_).all()
+
 
 def test_bootstrap_success():
     X, B0, B1, causal_order = generate_data(n=3, T=100)
