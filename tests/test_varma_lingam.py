@@ -208,6 +208,34 @@ def test_fit_invalid():
     else:
         raise AssertionError
 
+def test_fit_residuals_with_given_coefs():
+    rng = np.random.default_rng(0)
+    X = rng.uniform(-1, 1, (200, 2))
+    phi = np.array([[[0.5, 0.0], [0.0, 0.2]]])
+    theta = np.array([[[0.4, 0.1], [0.0, 0.3]]])
+
+    def fit(data):
+        model = VARMALiNGAM(
+            order=(1, 1),
+            criterion=None,
+            prune=False,
+            ar_coefs=phi,
+            ma_coefs=theta,
+            random_state=0,
+        )
+        return model.fit(data)
+
+    # two fits give the same result
+    first = fit(X)
+    second = fit(X)
+    assert np.array_equal(first.residuals_, second.residuals_)
+    assert np.array_equal(first.adjacency_matrices_[0], second.adjacency_matrices_[0])
+    assert np.array_equal(first.adjacency_matrices_[1], second.adjacency_matrices_[1])
+
+    # the residuals do not depend on random numbers, so they scale with the data
+    scaled = fit(1e-3 * X)
+    assert np.allclose(scaled.residuals_, 1e-3 * first.residuals_)
+
 def test_bootstrap_success():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=30)
 
@@ -255,6 +283,36 @@ def test_bootstrap_success():
 
     # get_paths
     result.get_paths(1, 0, 1, 0)
+
+def test_fit_pruning_with_given_coefs():
+    rng = np.random.default_rng(0)
+    n_samples = 4000
+    identity = np.eye(2)
+    b0 = np.array([[0.0, 0.0], [0.8, 0.0]])
+    phi = np.array([[[0.6, 0.0], [0.0, 0.5]]])
+    theta = np.array([[[0.5, 0.0], [0.0, 0.4]]])
+
+    eps = rng.uniform(-1, 1, (n_samples, 2)) @ np.linalg.inv(identity - b0).T
+    X = np.zeros((n_samples, 2))
+    for t in range(1, n_samples):
+        X[t] = phi[0] @ X[t - 1] + eps[t] + theta[0] @ eps[t - 1]
+
+    model = VARMALiNGAM(order=(1, 1), ar_coefs=phi, ma_coefs=theta)
+    model.fit(X)
+
+    shift = identity - b0
+    psi, omega = model.adjacency_matrices_
+    assert list(model.causal_order_) == [0, 1]
+    assert np.allclose(psi[0], b0, atol=0.1)
+    assert np.allclose(psi[1], shift @ phi[0], atol=0.1)
+    assert np.allclose(omega[0], shift @ theta[0] @ np.linalg.inv(shift), atol=0.1)
+
+    # the residuals start at sample max(p, q)
+    assert model.residuals_.shape == (n_samples - 1, 2)
+
+    result = model.bootstrap(X, n_sampling=2)
+    assert len(result.adjacency_matrices_) == 2
+
 
 def test_bootstrap_invalid():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=100)

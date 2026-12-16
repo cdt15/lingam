@@ -401,12 +401,10 @@ class VARMALiNGAM:
 
         start_index = max(p, q)
 
+        # The first ``start_index`` residuals are unknown. They are set to the
+        # expected value of the errors, which is zero.
         epsilon = np.zeros([n_features, n_samples])
-        for t in range(n_samples):
-            if t < start_index:
-                epsilon[:, t] = np.random.normal(size=(n_features))
-                continue
-
+        for t in range(start_index, n_samples):
             ar = np.zeros([n_features, 1])
             for i in range(p):
                 ar += np.dot(ar_coefs[i], X[:, t - i - 1].reshape(-1, 1))
@@ -442,11 +440,16 @@ class VARMALiNGAM:
         """"""
         n_features = X.shape[1]
 
+        # ``ee`` has no rows for the first samples if the coefficients are given
+        n_samples = ee.shape[0]
+        start = X.shape[0] - n_samples
+
         # join X(t), X(t-1) and e(t-1)
-        X_joined = np.zeros((X.shape[0], X.shape[1] * (1 + order[0] + order[1])))
+        X_joined = np.zeros((n_samples, X.shape[1] * (1 + order[0] + order[1])))
         for p in range(1 + order[0]):
             pos = n_features * p
-            X_joined[:, pos : pos + n_features] = np.roll(X[:, 0:n_features], p, axis=0)
+            lagged = np.roll(X[:, 0:n_features], p, axis=0)
+            X_joined[:, pos : pos + n_features] = lagged[start:]
 
         for q in range(order[1]):
             pos = n_features * (1 + order[0]) + n_features * q
