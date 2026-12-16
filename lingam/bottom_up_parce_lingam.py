@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import itertools
 import numbers
 import warnings
@@ -585,6 +586,9 @@ class BottomUpParceLiNGAM:
         result : BootstrapResult
             Returns the result of bootstrapping.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
         X = check_array(X)
 
@@ -600,20 +604,20 @@ class BottomUpParceLiNGAM:
         causal_orders = []
         for i in range(n_sampling):
             resampled_X = resample(X)
-            self.fit(resampled_X)
-            adjacency_matrices[i] = self._adjacency_matrix
-            causal_orders.append(list(self._causal_order))
+            model.fit(resampled_X)
+            adjacency_matrices[i] = model._adjacency_matrix
+            causal_orders.append(list(model._causal_order))
 
             # Calculate total effects
-            for c, from_ in enumerate(self._causal_order):
-                for to in self._causal_order[c + 1 :]:
+            for c, from_ in enumerate(model._causal_order):
+                for to in model._causal_order[c + 1 :]:
                     if hasattr(from_, "__iter__"):
                         for from_item in from_:
                             total_effects[
                                 i, to, from_item
-                            ] = self.estimate_total_effect2(from_item, to)
+                            ] = model.estimate_total_effect2(from_item, to)
                     else:
-                        total_effects[i, to, from_] = self.estimate_total_effect2(
+                        total_effects[i, to, from_] = model.estimate_total_effect2(
                             from_, to
                         )
 

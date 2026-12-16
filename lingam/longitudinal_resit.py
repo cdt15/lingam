@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import warnings
 import numbers
 
@@ -134,6 +135,9 @@ class LongitudinalRESIT:
         results : LongitudinalRESITBootstrapResult
             Returns the results of bootstrapping for multiple datasets.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
         if not isinstance(X_list, (list, np.ndarray)):
             raise ValueError("X_list must be a array-like.")
@@ -141,7 +145,7 @@ class LongitudinalRESIT:
         if len(X_list) < 2:
             raise ValueError("X_list must be a list containing at least two items")
 
-        X_list = self._validate_X_list(X_list)
+        X_list = model._validate_X_list(X_list)
         n_vars = X_list[0].shape[1]
         n_samples = X_list[0].shape[0]
         T = len(X_list)
@@ -159,11 +163,11 @@ class LongitudinalRESIT:
             for t in range(T):
                 resampled_X_t[t] = X_list[t][indices, :]
 
-            self.fit(resampled_X_t)
-            causal_orders.append(self.causal_order_)
-            B_lists.append(self.B_list_)
-            A_lists.append(self.A_list_)
-            adjacency_matrices_list.append(self.adjacency_matrices_)
+            model.fit(resampled_X_t)
+            causal_orders.append(model.causal_order_)
+            B_lists.append(model.B_list_)
+            A_lists.append(model.A_list_)
+            adjacency_matrices_list.append(model.adjacency_matrices_)
             resampled_indices.append(indices)
 
         return LongitudinalRESITBootstrapResult(
@@ -172,7 +176,7 @@ class LongitudinalRESIT:
             B_lists,
             A_lists,
             np.array(adjacency_matrices_list),
-            self._is_common_graph,
+            model._is_common_graph,
             resampled_indices,
         )
 

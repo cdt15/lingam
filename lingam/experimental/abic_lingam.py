@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import math
 import numpy as np
 import warnings
@@ -252,6 +253,9 @@ class ABICLiNGAM(_BaseLiNGAM):
         Omegas : array-like, shape (n_sampling, n_features, n_features)
             Bootstrap samples of estimated error covariance matrices.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         X = anp.asarray(X)
         d = X.shape[1]
 
@@ -266,19 +270,19 @@ class ABICLiNGAM(_BaseLiNGAM):
         for i in range(n_sampling):
             resampled_X, resampled_index = resample(X, index)
             resampled_indices.append(resampled_index)
-            self.fit(resampled_X)
-            adjacency_matrices[i] = self._adjacency_matrix
-            Bs[i] = self._B
-            Omegas[i] = self._omega
-            causal_orders.append(list(self._causal_order))
+            model.fit(resampled_X)
+            adjacency_matrices[i] = model._adjacency_matrix
+            Bs[i] = model._B
+            Omegas[i] = model._omega
+            causal_orders.append(list(model._causal_order))
 
             # Calculate total effects
-            for c, from_ in enumerate(self._causal_order):
-                for to in self._causal_order[c + 1 :]:
-                    if True in np.isnan(self._adjacency_matrix[from_]):
+            for c, from_ in enumerate(model._causal_order):
+                for to in model._causal_order[c + 1 :]:
+                    if True in np.isnan(model._adjacency_matrix[from_]):
                         total_effects[i, to, from_] = np.nan
                     else:
-                        total_effects[i, to, from_] = self.estimate_total_effect(
+                        total_effects[i, to, from_] = model.estimate_total_effect(
                             resampled_X, from_, to
                         )
 
