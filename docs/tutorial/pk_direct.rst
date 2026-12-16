@@ -197,7 +197,8 @@ Make Prior Knowledge Matrix
 
 We create prior knowledge so that x0, x1 and x4 are sink variables.
 
-The elements of prior knowledge matrix are defined as follows:
+Row ``j`` is the destination and column ``i`` is the source, as in ``adjacency_matrix_``.
+The element ``prior_knowledge[j, i]`` is defined as follows:
 
 * ``0``: :math:`{x}_{i}` does not have a directed path to :math:`{x}_{j}`
 * ``1``: :math:`{x}_{i}` has a directed path to :math:`{x}_{j}`

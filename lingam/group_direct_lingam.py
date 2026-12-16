@@ -31,7 +31,8 @@ class GroupDirectLiNGAM:
         prior_knowledge : array-like, shape (n_groups, n_groups), optional (default=None)
             Prior knowledge used for causal discovery, where ``n_groups`` is the number of groups.
 
-            The elements of prior knowledge matrix are defined as follows [1]_:
+            Row ``j`` is the destination and column ``i`` is the source.
+            The element ``prior_knowledge[j, i]`` is defined as follows [1]_:
 
             * ``0`` : :math:`x_i` does not have a directed path to :math:`x_j`
             * ``1`` : :math:`x_i` has a directed path to :math:`x_j`

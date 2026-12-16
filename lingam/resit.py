@@ -39,7 +39,8 @@ class RESIT(_BaseLiNGAM):
         prior_knowledge : array-like, shape (n_features, n_features), optional (default=None)
             Prior knowledge used for causal discovery, where ``n_features`` is the number of features.
 
-            The elements of prior knowledge matrix are defined as follows [1]_:
+            Row ``j`` is the destination and column ``i`` is the source, as in ``adjacency_matrix_``.
+            The element ``prior_knowledge[j, i]`` is defined as follows [1]_:
 
             * ``0`` : :math:`x_i` does not have a directed path to :math:`x_j`
             * ``1`` : :math:`x_i` has a directed path to :math:`x_j`

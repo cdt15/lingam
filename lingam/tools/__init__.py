@@ -59,7 +59,8 @@ def bootstrap_with_imputation(
         Prior knowledge used for the causal discovery, where ``n_features`` is the number of features.
         prior_knowledge is used only if cd_model is None.
 
-        The elements of prior knowledge matrix are defined as follows:
+        Row ``j`` is the destination and column ``i`` is the source.
+        The element ``prior_knowledge[j, i]`` is defined as follows:
 
         * ``0`` : :math:`x_i` does not have a directed path to :math:`x_j`
         * ``1`` : :math:`x_i` has a directed path to :math:`x_j`

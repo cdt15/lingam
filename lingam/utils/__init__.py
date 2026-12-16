@@ -138,6 +138,11 @@ def make_prior_knowledge(
     -------
     prior_knowledge : array-like, shape (n_variables, n_variables)
         Return matrix of prior knowledge used for causal discovery.
+        Row ``j`` is the destination and column ``i`` is the source, as in ``adjacency_matrix_``.
+        The element ``prior_knowledge[j, i]`` is 1 if ``(i, j)`` is in ``paths``
+        and 0 if ``(i, j)`` is in ``no_paths``.
+        ``sink_variables`` and ``exogenous_variables`` are applied after
+        ``paths`` and ``no_paths`` and overwrite them.
     """
     prior_knowledge = np.full((n_variables, n_variables), -1)
     if no_paths:
