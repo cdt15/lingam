@@ -2,6 +2,7 @@ import random
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from lingam.utils import (
     print_causal_directions,
@@ -58,6 +59,34 @@ def test_make_prior_knowledge():
         no_paths=[[3, 4]],
     )
     assert pk.shape[0] == 5 and pk.shape[1] == 5
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"exogenous_variables": [0]},
+        {"exogenous_variables": [0, 2]},
+        {"sink_variables": [0]},
+        {"sink_variables": [0, 2]},
+        {"paths": [[0, 1]]},
+        {"paths": [[0, 1], [2, 1]]},
+        {"no_paths": [[0, 1]]},
+        {"no_paths": [[0, 1], [2, 1]]},
+        {"exogenous_variables": [], "sink_variables": [], "paths": [], "no_paths": []},
+    ],
+)
+def test_make_prior_knowledge_array_like(kwargs):
+    expected = make_prior_knowledge(3, **kwargs)
+    as_arrays = {k: np.array(v) for k, v in kwargs.items()}
+    assert np.array_equal(make_prior_knowledge(3, **as_arrays), expected)
+
+
+def test_make_prior_knowledge_single_variable_zero():
+    # bool(np.array([0])) is False
+    pk = make_prior_knowledge(3, exogenous_variables=np.array([0]))
+    assert np.array_equal(pk[0], [-1, 0, 0])
+    pk = make_prior_knowledge(3, sink_variables=np.array([0]))
+    assert np.array_equal(pk[:, 0], [-1, 0, 0])
 
 
 def test_get_sink_variables():
