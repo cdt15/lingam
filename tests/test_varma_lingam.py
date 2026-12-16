@@ -196,6 +196,35 @@ def test_fit_success():
     model = VARMALiNGAM(lingam_model=m)
     model.fit(X)
 
+def test_fit_omega_without_pruning():
+    # e_t = (I - B0) eps_t, so the MA matrix acting on e_{t-1} is
+    # (I - B0) Theta (I - B0)^-1.
+    rng = np.random.default_rng(0)
+    n_samples = 2000
+    b0 = np.array([[0.0, 0.0], [0.8, 0.0]])
+    phi = np.array([[[0.5, 0.0], [0.0, 0.2]]])
+    theta = np.array([[[0.4, 0.1], [0.0, 0.3]]])
+    identity = np.eye(2)
+
+    eps = rng.uniform(-1, 1, (n_samples, 2)) @ np.linalg.inv(identity - b0).T
+    X = np.zeros((n_samples, 2))
+    for t in range(1, n_samples):
+        X[t] = phi[0] @ X[t - 1] + eps[t] + theta[0] @ eps[t - 1]
+
+    model = VARMALiNGAM(
+        order=(1, 1), criterion=None, prune=False, ar_coefs=phi, ma_coefs=theta
+    )
+    model.fit(X)
+
+    psi0 = model.adjacency_matrices_[0][0]
+    shift = identity - psi0
+    assert np.allclose(model.adjacency_matrices_[1][0], shift @ theta[0] @ np.linalg.inv(shift))
+    assert np.allclose(model.adjacency_matrices_[0][1], shift @ phi[0])
+    # the estimate is close to the matrix of the generating process
+    shift_true = identity - b0
+    expected = shift_true @ theta[0] @ np.linalg.inv(shift_true)
+    assert np.allclose(model.adjacency_matrices_[1][0], expected, atol=0.05)
+
 def test_fit_invalid():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=30)
 

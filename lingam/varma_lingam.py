@@ -429,10 +429,10 @@ class VARMALiNGAM:
 
         omegas = []
         for j in range(order[1]):
-            omega = np.dot(
-                np.eye(psi0.shape[0]) - psi0,
-                thetas[j],
-                np.linalg.inv(np.eye(psi0.shape[0]) - psi0),
+            omega = (
+                (np.eye(psi0.shape[0]) - psi0)
+                @ thetas[j]
+                @ np.linalg.inv(np.eye(psi0.shape[0]) - psi0)
             )
             omegas.append(omega)
 
