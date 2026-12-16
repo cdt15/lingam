@@ -289,6 +289,168 @@ def test_bootstrap_invalid():
     else:
         raise AssertionError
 
+def test_bootstrap_resamples_residuals_of_original_fit(monkeypatch):
+    import lingam.varma_lingam as varma_lingam
+
+    rng = np.random.default_rng(0)
+    X = rng.uniform(-1, 1, (150, 2))
+    phi = np.array([[[0.5, 0.0], [0.0, 0.3]]])
+    theta = np.array([[[0.4, 0.0], [0.0, 0.2]]])
+
+    fitted_residuals = []
+    resampled = []
+    original_fit = VARMALiNGAM.fit
+    original_resample = varma_lingam.resample
+
+    def fit_spy(self, X):
+        result = original_fit(self, X)
+        fitted_residuals.append(np.array(self._residuals))
+        return result
+
+    def resample_spy(array, *args, **kwargs):
+        resampled.append(np.array(array))
+        return original_resample(array, *args, **kwargs)
+
+    monkeypatch.setattr(VARMALiNGAM, "fit", fit_spy)
+    monkeypatch.setattr(varma_lingam, "resample", resample_spy)
+
+    model = VARMALiNGAM(
+        order=(1, 1), criterion=None, prune=False, ar_coefs=phi, ma_coefs=theta
+    )
+    model.bootstrap(X, n_sampling=4)
+
+    # the first fit is the one on the original data
+    assert len(resampled) == 4
+    for residuals in resampled:
+        assert np.array_equal(residuals, fitted_residuals[0])
+
+
+def _simulate_varma(phi, theta, n_samples, seed):
+    rng = np.random.default_rng(seed)
+    e = rng.uniform(-1, 1, (n_samples, 2))
+    x = np.zeros((n_samples, 2))
+    for t in range(1, n_samples):
+        x[t] = phi @ x[t - 1] + e[t] + theta @ e[t - 1]
+    return x
+
+
+def _assert_same_fit(a, b):
+    assert a.causal_order_ == b.causal_order_
+    assert np.array_equal(a.adjacency_matrices_[0], b.adjacency_matrices_[0])
+    assert np.array_equal(a.adjacency_matrices_[1], b.adjacency_matrices_[1])
+    assert np.array_equal(a.residuals_, b.residuals_)
+
+
+def test_fit_twice():
+    theta = 0.3 * np.eye(2)
+    X1 = _simulate_varma(0.7 * np.eye(2), theta, 300, 0)
+    X2 = _simulate_varma(-0.7 * np.eye(2), theta, 300, 1)
+
+    def new_model(**kwargs):
+        return VARMALiNGAM(order=(1, 1), criterion=None, max_iter=20, **kwargs)
+
+    # estimated coefficients
+    model = new_model().fit(X1)
+    model.fit(X2)
+    _assert_same_fit(model, new_model().fit(X2))
+
+    # given coefficients (the first residuals are random numbers)
+    phi = np.array([0.5 * np.eye(2)])
+    ma = np.array([0.2 * np.eye(2)])
+    np.random.seed(0)
+    model = new_model(ar_coefs=phi, ma_coefs=ma, prune=False).fit(X1)
+    np.random.seed(1)
+    model.fit(X2)
+    np.random.seed(1)
+    fresh = new_model(ar_coefs=phi, ma_coefs=ma, prune=False).fit(X2)
+    _assert_same_fit(model, fresh)
+
+
+def test_fit_keeps_constructor_values():
+    X = _simulate_varma(0.7 * np.eye(2), 0.3 * np.eye(2), 300, 0)
+
+    model = VARMALiNGAM(order=(2, 1), criterion="bic", max_iter=20).fit(X)
+    assert model._order == (2, 1)
+    assert model._ar_coefs is None
+    assert model._ma_coefs is None
+
+    phi = np.array([0.5 * np.eye(2)])
+    ma = np.array([0.2 * np.eye(2)])
+    model = VARMALiNGAM(ar_coefs=phi, ma_coefs=ma, prune=False).fit(X)
+    assert model._order == (1, 1)
+    assert np.array_equal(model._ar_coefs, phi)
+    assert np.array_equal(model._ma_coefs, ma)
+
+
+def test_bootstrap_after_fit():
+    X = _simulate_varma(0.7 * np.eye(2), 0.3 * np.eye(2), 300, 0)
+
+    def new_model():
+        return VARMALiNGAM(order=(1, 1), criterion=None, max_iter=20)
+
+    def bootstrap(model):
+        np.random.seed(0)
+        return model.bootstrap(X, n_sampling=3)
+
+    fresh = bootstrap(new_model())
+    model = new_model().fit(X)
+    result = bootstrap(model)
+
+    # the coefficients are estimated again for each resample
+    assert np.array_equal(result.adjacency_matrices_, fresh.adjacency_matrices_)
+    assert np.array_equal(result.total_effects_, fresh.total_effects_)
+    assert np.std(np.array(result.adjacency_matrices_)[:, :, 2:4], axis=0).max() > 0
+
+    # the fitted model is the fit of the original data
+    _assert_same_fit(model, new_model().fit(X))
+
+
+def test_bootstrap_after_fit_keeps_selected_order():
+    X = _simulate_varma(0.5 * np.eye(2), 0.6 * np.eye(2), 300, 0)
+
+    model = VARMALiNGAM(order=(2, 2), criterion="bic", max_iter=20).fit(X)
+    p, q = model._fitted_order
+    assert (p, q) == (1, 1)
+
+    np.random.seed(0)
+    result = model.bootstrap(X, n_sampling=2)
+    assert np.array(result.adjacency_matrices_).shape == (2, 2, 2 * (1 + p + q))
+    assert model._order == (2, 2)
+
+
+def test_load_state_without_fitted_attributes():
+    X = _simulate_varma(0.7 * np.eye(2), 0.3 * np.eye(2), 300, 0)
+    model = VARMALiNGAM(order=(1, 1), criterion=None, max_iter=20, prune=False).fit(X)
+
+    # a model pickled before the estimates had their own attributes
+    state = {k: v for k, v in model.__dict__.items() if not k.startswith("_fitted_")}
+    state["_order"] = model._fitted_order
+    state["_ar_coefs"] = model._fitted_ar_coefs
+    state["_ma_coefs"] = model._fitted_ma_coefs
+    restored = VARMALiNGAM.__new__(VARMALiNGAM)
+    restored.__setstate__(state)
+
+    assert restored._fitted_order == (1, 1)
+    assert np.array_equal(restored._fitted_ar_coefs, model._fitted_ar_coefs)
+    assert np.array_equal(restored._fitted_ma_coefs, model._fitted_ma_coefs)
+    restored.estimate_total_effect(X, restored.residuals_, 0, 1)
+    result = restored.bootstrap(X, n_sampling=2)
+    assert np.array(result.adjacency_matrices_).shape == (2, 2, 6)
+
+
+def test_bootstrap_after_fit_with_zero_in_selected_order():
+    # AR(1) data: the default criterion selects an order with q = 0
+    X = _simulate_varma(0.7 * np.eye(2), np.zeros((2, 2)), 300, 0)
+
+    model = VARMALiNGAM(max_iter=20).fit(X)
+    p, q = model._fitted_order
+    assert 0 in (p, q)
+
+    np.random.seed(0)
+    result = model.bootstrap(X, n_sampling=2)
+    assert np.array(result.adjacency_matrices_).shape == (2, 2, 2 * (1 + p + q))
+
+
 def test_estimate_total_effect_invalid():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=30)
 

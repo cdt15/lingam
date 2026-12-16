@@ -2,6 +2,7 @@
 Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
+import copy
 import itertools
 import warnings
 from numbers import Integral
@@ -66,6 +67,17 @@ class VARLiNGAM:
         self._lingam_model = lingam_model
         self._random_state = random_state
 
+        self._fitted_ar_coefs = None
+        self._fitted_lags = None
+
+    def __setstate__(self, state):
+        # Models pickled before this change hold the estimates in the
+        # attributes of the constructor values.
+        if "_fitted_ar_coefs" not in state:
+            state.setdefault("_fitted_lags", state.get("_lags"))
+            state.setdefault("_fitted_ar_coefs", state.get("_ar_coefs"))
+        self.__dict__.update(state)
+
     def fit(self, X):
         """Fit the model to X.
 
@@ -99,8 +111,10 @@ class VARLiNGAM:
             lags = M_taus.shape[0]
             residuals = self._calc_residuals(X, M_taus, lags)
 
-        self._ar_coefs = M_taus
-        self._lags = lags
+        # The constructor values ``_ar_coefs`` and ``_lags`` stay unchanged,
+        # so that a second ``fit`` depends only on its data.
+        self._fitted_ar_coefs = M_taus
+        self._fitted_lags = lags
         self._residuals = residuals
 
         model = lingam_model
@@ -137,21 +151,21 @@ class VARLiNGAM:
         n_samples = X.shape[0]
         n_features = X.shape[1]
 
-        # store initial settings
-        ar_coefs = self._ar_coefs
-        lags = self._lags
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        # The lag order is not searched: it is the one that fit selected, or
+        # the value of the constructor for a model that was not fitted.
+        model = copy.deepcopy(self)
+        model._criterion = None
+        if self._fitted_lags is not None:
+            model._lags = self._fitted_lags
 
-        criterion = self._criterion
-        self._criterion = None
+        model.fit(X)
 
-        self.fit(X)
+        fitted_ar_coefs = model._fitted_ar_coefs
+        residuals = model._residuals
+        lags = model._fitted_lags
 
-        fitted_ar_coefs = self._ar_coefs
-        residuals = self._residuals
-
-        total_effects = np.zeros(
-            [n_sampling, n_features, n_features * (1 + self._lags)]
-        )
+        total_effects = np.zeros([n_sampling, n_features, n_features * (1 + lags)])
 
         adjacency_matrices = []
         causal_orders = []
@@ -170,28 +184,22 @@ class VARLiNGAM:
 
                 resampled_X[j, :] = ar + sampled_residuals[j]
 
-            # restore initial settings
-            self._ar_coefs = ar_coefs
-            self._lags = lags
-
-            self.fit(resampled_X)
-            am = np.concatenate([*self._adjacency_matrices], axis=1)
+            model.fit(resampled_X)
+            am = np.concatenate([*model._adjacency_matrices], axis=1)
             adjacency_matrices.append(am)
-            causal_orders.append(list(self._causal_order))
+            causal_orders.append(list(model._causal_order))
 
             # total effects
             total_effects[i, :, :n_features] = calculate_total_effect_matrix(
-                self._adjacency_matrices[0], self._causal_order
+                model._adjacency_matrices[0], model._causal_order
             )
             psi = calculate_total_effect_var(
-                self._adjacency_matrices[0], self._adjacency_matrices[1:], self._lags
+                model._adjacency_matrices[0], model._adjacency_matrices[1:], lags
             )
-            for lag in range(self._lags):
+            for lag in range(lags):
                 total_effects[
                     i, :, n_features * (lag + 1) : n_features * (lag + 2)
                 ] = psi[lag + 1]
-
-        self._criterion = criterion
 
         return VARBootstrapResult(
             adjacency_matrices, total_effects, causal_orders=causal_orders
@@ -230,8 +238,10 @@ class VARLiNGAM:
                 )
 
         # X + lagged X
-        X_joined = np.zeros((X.shape[0], X.shape[1] * (1 + self._lags + from_lag)))
-        for p in range(1 + self._lags + from_lag):
+        X_joined = np.zeros(
+            (X.shape[0], X.shape[1] * (1 + self._fitted_lags + from_lag))
+        )
+        for p in range(1 + self._fitted_lags + from_lag):
             pos = n_features * p
             X_joined[:, pos : pos + n_features] = np.roll(X[:, 0:n_features], p, axis=0)
 
@@ -375,17 +385,19 @@ class VARLiNGAM:
         """Prune edges"""
         n_features = X.shape[1]
 
+        lags = self._fitted_lags
+
         stacked = [np.flip(X, axis=0)]
-        for i in range(self._lags):
+        for i in range(lags):
             stacked.append(np.roll(stacked[-1], -1, axis=0))
-        blocks = np.array(list(zip(*stacked)))[: -self._lags]
+        blocks = np.array(list(zip(*stacked)))[:-lags]
 
         for i in range(n_features):
             causal_order_no = causal_order.index(i)
             ancestor_indexes = causal_order[:causal_order_no]
 
             obj = np.zeros((len(blocks)))
-            exp = np.zeros((len(blocks), causal_order_no + n_features * self._lags))
+            exp = np.zeros((len(blocks), causal_order_no + n_features * lags))
             for j, block in enumerate(blocks):
                 obj[j] = block[0][i]
                 exp[j:] = np.concatenate(

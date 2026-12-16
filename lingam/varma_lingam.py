@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import itertools
 import warnings
 from numbers import Integral
@@ -78,6 +79,19 @@ class VARMALiNGAM:
         self._lingam_model = lingam_model
         self._random_state = random_state
 
+        self._fitted_ar_coefs = None
+        self._fitted_ma_coefs = None
+        self._fitted_order = None
+
+    def __setstate__(self, state):
+        # Models pickled before this change hold the estimates in the
+        # attributes of the constructor values.
+        if "_fitted_ar_coefs" not in state:
+            state.setdefault("_fitted_order", state.get("_order"))
+            state.setdefault("_fitted_ar_coefs", state.get("_ar_coefs"))
+            state.setdefault("_fitted_ma_coefs", state.get("_ma_coefs"))
+        self.__dict__.update(state)
+
     def fit(self, X):
         """Fit the model to X.
 
@@ -128,9 +142,11 @@ class VARMALiNGAM:
             ).T
             psis, omegas = self._pruning(X, ee, order, model.causal_order_)
 
-        self._ar_coefs = phis
-        self._ma_coefs = thetas
-        self._order = order
+        # The constructor values ``_ar_coefs``, ``_ma_coefs`` and ``_order``
+        # stay unchanged, so that a second ``fit`` depends only on its data.
+        self._fitted_ar_coefs = phis
+        self._fitted_ma_coefs = thetas
+        self._fitted_order = order
         self._residuals = residuals
 
         self._causal_order = model.causal_order_
@@ -158,26 +174,28 @@ class VARMALiNGAM:
 
         n_samples = X.shape[0]
         n_features = X.shape[1]
-        (p, q) = self._order
 
-        # store initial settings
-        ar_coefs = self._ar_coefs
-        ma_coefs = self._ma_coefs
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        # The order is not searched: it is the one that fit selected, or the
+        # value of the constructor for a model that was not fitted.
+        model = copy.deepcopy(self)
+        model._criterion = None
+        if self._fitted_order is not None:
+            model._order = self._fitted_order
 
-        criterion = self._criterion
-        self._criterion = None
+        model.fit(X)
 
-        self.fit(X)
-
-        fitted_ar_coefs = self._ar_coefs
-        fitted_ma_coefs = self._ma_coefs
+        (p, q) = model._fitted_order
+        fitted_ar_coefs = model._fitted_ar_coefs
+        fitted_ma_coefs = model._fitted_ma_coefs
+        residuals = model._residuals
 
         total_effects = np.zeros([n_sampling, n_features, n_features * (1 + p)])
 
         adjacency_matrices = []
         causal_orders = []
         for i in range(n_sampling):
-            sampled_residuals = resample(self._residuals, n_samples=n_samples)
+            sampled_residuals = resample(residuals, n_samples=n_samples)
 
             resampled_X = np.zeros((n_samples, n_features))
             for j in range(n_samples):
@@ -195,21 +213,17 @@ class VARMALiNGAM:
 
                 resampled_X[j, :] = ar + sampled_residuals[j] + ma
 
-            # restore initial settings
-            self._ar_coefs = ar_coefs
-            self._ma_coefs = ma_coefs
+            model.fit(resampled_X)
 
-            self.fit(resampled_X)
-
-            psi = self._adjacency_matrices[0]
-            omega = self._adjacency_matrices[1]
+            psi = model._adjacency_matrices[0]
+            omega = model._adjacency_matrices[1]
             am = np.concatenate([*psi, *omega], axis=1)
             adjacency_matrices.append(am)
-            causal_orders.append(list(self._causal_order))
+            causal_orders.append(list(model._causal_order))
 
             # total effects (only psi is used; see estimate_total_effect2)
             total_effects[i, :, :n_features] = calculate_total_effect_matrix(
-                psi[0], self._causal_order
+                psi[0], model._causal_order
             )
             effects = calculate_total_effect_var(psi[0], psi[1:], p)
             for lag in range(p):
@@ -217,12 +231,10 @@ class VARMALiNGAM:
                     i, :, n_features * (lag + 1) : n_features * (lag + 2)
                 ] = effects[lag + 1]
 
-        self._criterion = criterion
-
         return VARMABootstrapResult(
             adjacency_matrices,
             total_effects,
-            self._order,
+            model._fitted_order,
             causal_orders=causal_orders,
         )
 
@@ -262,16 +274,15 @@ class VARMALiNGAM:
                 )
 
         # X + lagged X
-        X_joined = np.zeros(
-            (X.shape[0], X.shape[1] * (1 + from_lag + self._order[0] + self._order[1]))
-        )
+        p_fit, q_fit = self._fitted_order
+        X_joined = np.zeros((X.shape[0], X.shape[1] * (1 + from_lag + p_fit + q_fit)))
 
-        for p in range(1 + self._order[0]):
+        for p in range(1 + p_fit):
             pos = n_features * p
             X_joined[:, pos : pos + n_features] = np.roll(X[:, 0:n_features], p, axis=0)
 
-        for q in range(self._order[1]):
-            pos = n_features * (1 + self._order[0]) + n_features * q
+        for q in range(q_fit):
+            pos = n_features * (1 + p_fit) + n_features * q
             X_joined[:, pos : pos + n_features] = np.roll(
                 E[:, 0:n_features], q + 1, axis=0
             )
@@ -387,9 +398,15 @@ class VARMALiNGAM:
                     min_value = value
                     result = fitted
 
+        # VARMAX returns None for the coefficients of an order of zero
+        n_features = X.shape[1]
+        empty = np.zeros((0, n_features, n_features))
+        phis = result.coefficient_matrices_var
+        thetas = result.coefficient_matrices_vma
+
         return (
-            result.coefficient_matrices_var,
-            result.coefficient_matrices_vma,
+            empty if phis is None else phis,
+            empty if thetas is None else thetas,
             result.specification["order"],
             result.resid,
         )

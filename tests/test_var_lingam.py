@@ -195,6 +195,123 @@ def test_bootstrap_invalid():
     else:
         raise AssertionError
 
+def _simulate_var(coefs, n_samples, seed):
+    rng = np.random.default_rng(seed)
+    n_features = coefs[0].shape[0]
+    e = rng.uniform(-1, 1, (n_samples, n_features))
+    x = np.zeros((n_samples, n_features))
+    for t in range(len(coefs), n_samples):
+        x[t] = e[t]
+        for tau, coef in enumerate(coefs):
+            x[t] += coef @ x[t - tau - 1]
+    return x
+
+
+def _assert_same_fit(a, b):
+    assert a.causal_order_ == b.causal_order_
+    assert np.array_equal(a.adjacency_matrices_, b.adjacency_matrices_)
+    assert np.array_equal(a.residuals_, b.residuals_)
+
+
+def test_fit_twice():
+    ar1 = [0.8 * np.eye(2)]
+    ar1_negative = [-0.8 * np.eye(2)]
+    ar3 = [0.3 * np.eye(2), 0.0 * np.eye(2), 0.4 * np.eye(2)]
+    white = [0.0 * np.eye(2)]
+    X1 = _simulate_var(ar1, 400, 0)
+    X2 = _simulate_var(ar1_negative, 400, 1)
+    X_white = _simulate_var(white, 400, 2)
+    X_ar3 = _simulate_var(ar3, 400, 3)
+
+    # estimated coefficients
+    model = VARLiNGAM(lags=1, prune=False).fit(X1)
+    model.fit(X2)
+    _assert_same_fit(model, VARLiNGAM(lags=1, prune=False).fit(X2))
+
+    # selected lags
+    model = VARLiNGAM(lags=3, criterion="bic").fit(X_white)
+    assert len(model.adjacency_matrices_) == 2
+    model.fit(X_ar3)
+    fresh = VARLiNGAM(lags=3, criterion="bic").fit(X_ar3)
+    assert len(fresh.adjacency_matrices_) == 4
+    _assert_same_fit(model, fresh)
+
+    # given coefficients
+    model = VARLiNGAM(ar_coefs=ar1).fit(X1)
+    model.fit(X2)
+    _assert_same_fit(model, VARLiNGAM(ar_coefs=ar1).fit(X2))
+
+
+def test_fit_keeps_constructor_values():
+    ar_coefs = np.array([0.5 * np.eye(2)])
+    X = _simulate_var([0.8 * np.eye(2)], 400, 0)
+
+    model = VARLiNGAM(lags=3, criterion="bic").fit(X)
+    assert model._lags == 3
+    assert model._ar_coefs is None
+
+    model = VARLiNGAM(lags=3, ar_coefs=ar_coefs).fit(X)
+    assert model._lags == 3
+    assert np.array_equal(model._ar_coefs, ar_coefs)
+
+
+def test_bootstrap_after_fit():
+    X = _simulate_var([0.8 * np.eye(2)], 300, 0)
+
+    def bootstrap(model):
+        np.random.seed(0)
+        return model.bootstrap(X, n_sampling=5)
+
+    fresh = bootstrap(VARLiNGAM(lags=2, criterion=None))
+    model = VARLiNGAM(lags=2, criterion=None).fit(X)
+    fitted = model.adjacency_matrices_.copy()
+    residuals = model.residuals_.copy()
+    result = bootstrap(model)
+
+    # the AR coefficients and the lags are estimated again for each resample
+    assert np.array_equal(result.adjacency_matrices_, fresh.adjacency_matrices_)
+    assert np.array_equal(result.total_effects_, fresh.total_effects_)
+    assert np.std(np.array(result.adjacency_matrices_)[:, :, 2:4], axis=0).max() > 0
+
+    # the fitted model is the fit of the original data
+    assert np.array_equal(model.adjacency_matrices_, fitted)
+    assert np.array_equal(model.residuals_, residuals)
+    _assert_same_fit(model, VARLiNGAM(lags=2, criterion=None).fit(X))
+
+
+def test_bootstrap_after_fit_keeps_selected_lags():
+    X = _simulate_var([0.8 * np.eye(2)], 300, 0)
+
+    model = VARLiNGAM(lags=4, criterion="bic").fit(X)
+    assert len(model.adjacency_matrices_) == 2
+
+    np.random.seed(0)
+    result = model.bootstrap(X, n_sampling=3)
+    assert np.array(result.adjacency_matrices_).shape == (3, 2, 4)
+
+    # a new object has no selected lags and uses the constructor value
+    result = VARLiNGAM(lags=4, criterion="bic").bootstrap(X, n_sampling=3)
+    assert np.array(result.adjacency_matrices_).shape == (3, 2, 10)
+
+
+def test_load_state_without_fitted_attributes():
+    X = _simulate_var([0.8 * np.eye(2)], 300, 0)
+    model = VARLiNGAM(lags=2, criterion=None).fit(X)
+
+    # a model pickled before the estimates had their own attributes
+    state = {k: v for k, v in model.__dict__.items() if not k.startswith("_fitted_")}
+    state["_lags"] = model._fitted_lags
+    state["_ar_coefs"] = model._fitted_ar_coefs
+    restored = VARLiNGAM.__new__(VARLiNGAM)
+    restored.__setstate__(state)
+
+    assert restored._fitted_lags == 2
+    assert np.array_equal(restored._fitted_ar_coefs, model._fitted_ar_coefs)
+    restored.estimate_total_effect(X, 0, 1)
+    result = restored.bootstrap(X, n_sampling=2)
+    assert np.array(result.adjacency_matrices_).shape == (2, 2, 6)
+
+
 def test_estimate_total_effect_invalid():
     X, B0, B1, causal_order = generate_data(n=3, T=100)
 
