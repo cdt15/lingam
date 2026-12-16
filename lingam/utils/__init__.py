@@ -140,16 +140,16 @@ def make_prior_knowledge(
         Return matrix of prior knowledge used for causal discovery.
     """
     prior_knowledge = np.full((n_variables, n_variables), -1)
-    if no_paths:
+    if no_paths is not None:
         for no_path in no_paths:
             prior_knowledge[no_path[1], no_path[0]] = 0
-    if paths:
+    if paths is not None:
         for path in paths:
             prior_knowledge[path[1], path[0]] = 1
-    if sink_variables:
+    if sink_variables is not None:
         for var in sink_variables:
             prior_knowledge[:, var] = 0
-    if exogenous_variables:
+    if exogenous_variables is not None:
         for var in exogenous_variables:
             prior_knowledge[var, :] = 0
     np.fill_diagonal(prior_knowledge, -1)
