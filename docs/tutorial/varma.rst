@@ -26,7 +26,7 @@ The error variables :math:`{e}_{i}(t)` are independent due to the assumption of 
 
 Then, mathematically, the model for observed variable vector :math:`{x}(t)` is written as 
 
-$$ x(t) = \\sum_{ \\tau = 0}^k B_{ \\tau } x(t - \\tau) + e(t) - \\sum_{ \\omega = 1}^{\\ell} \\Omega_{ \\omega } e(t- \\omega).$$
+$$ x(t) = \\sum_{ \\tau = 0}^k B_{ \\tau } x(t - \\tau) + e(t) + \\sum_{ \\omega = 1}^{\\ell} \\Omega_{ \\omega } e(t- \\omega).$$
 
 Example applications are found `here <https://www.shimizulab.org/lingam/lingampapers/applications-and-tailor-made-methods>`__, especially in Section. Economics/Finance/Marketing. 
 For example, [3]_ uses the VARLiNGAM model to to study the processes of firm growth and firm performance using microeconomic data 
