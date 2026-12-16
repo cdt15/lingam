@@ -3,7 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from lingam.longitudinal_lingam import LongitudinalLiNGAM
+from lingam.longitudinal_lingam import LongitudinalBootstrapResult, LongitudinalLiNGAM
 
 
 def test_fit_success():
@@ -333,6 +333,28 @@ def test_bootstrap_success():
     # get_paths
     result.get_paths(0, 1, 1, 2)
 
+
+def test_get_total_causal_effects_threshold():
+    # total effect x0 --> x1 in three resamples
+    total_effects = np.zeros((3, 2, 2))
+    total_effects[:, 1, 0] = [0.05, 0.05, 1.0]
+    result = LongitudinalBootstrapResult(3, np.zeros((3, 2, 2)), total_effects)
+
+    # default: the median over all resamples with a nonzero effect
+    ce = result.get_total_causal_effects()
+    assert ce["effect"] == [0.05]
+    assert ce["probability"] == [1.0]
+
+    # the probability and the effect use the same resamples
+    ce = result.get_total_causal_effects(min_causal_effect=0.5)
+    assert ce["from"] == [0] and ce["to"] == [1]
+    assert np.isclose(ce["probability"][0], 1 / 3)
+    assert ce["effect"] == [1.0]
+
+    # negative effects are compared by their absolute value
+    result = LongitudinalBootstrapResult(3, np.zeros((3, 2, 2)), -total_effects)
+    ce = result.get_total_causal_effects(min_causal_effect=0.5)
+    assert ce["effect"] == [-1.0]
 
 def test_bootstrap_invalid_data():
     # Different features

@@ -773,10 +773,12 @@ class LongitudinalBootstrapResult(object):
         dirs = np.array(np.where(np.abs(probs) > 0))
         probs = probs[dirs[0], dirs[1]]
 
-        # calculate median effect without zero
+        # calculate median effect over the samples above the threshold
         effects = np.zeros(dirs.shape[1])
         for i, (to, from_) in enumerate(dirs.T):
-            idx = np.where(np.abs(self._total_effects[:, to, from_]) > 0)
+            idx = np.where(
+                np.abs(self._total_effects[:, to, from_]) > min_causal_effect
+            )
             effects[i] = np.median(self._total_effects[:, to, from_][idx])
 
         # sort by effect value
