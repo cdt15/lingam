@@ -208,6 +208,34 @@ def test_fit_invalid():
     else:
         raise AssertionError
 
+def test_fit_residuals_with_given_coefs():
+    rng = np.random.default_rng(0)
+    X = rng.uniform(-1, 1, (200, 2))
+    phi = np.array([[[0.5, 0.0], [0.0, 0.2]]])
+    theta = np.array([[[0.4, 0.1], [0.0, 0.3]]])
+
+    def fit(data):
+        model = VARMALiNGAM(
+            order=(1, 1),
+            criterion=None,
+            prune=False,
+            ar_coefs=phi,
+            ma_coefs=theta,
+            random_state=0,
+        )
+        return model.fit(data)
+
+    # two fits give the same result
+    first = fit(X)
+    second = fit(X)
+    assert np.array_equal(first.residuals_, second.residuals_)
+    assert np.array_equal(first.adjacency_matrices_[0], second.adjacency_matrices_[0])
+    assert np.array_equal(first.adjacency_matrices_[1], second.adjacency_matrices_[1])
+
+    # the residuals do not depend on random numbers, so they scale with the data
+    scaled = fit(1e-3 * X)
+    assert np.allclose(scaled.residuals_, 1e-3 * first.residuals_)
+
 def test_bootstrap_success():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=30)
 
