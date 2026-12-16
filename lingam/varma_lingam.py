@@ -401,12 +401,10 @@ class VARMALiNGAM:
 
         start_index = max(p, q)
 
+        # The first ``start_index`` residuals are unknown. They are set to the
+        # expected value of the errors, which is zero.
         epsilon = np.zeros([n_features, n_samples])
-        for t in range(n_samples):
-            if t < start_index:
-                epsilon[:, t] = np.random.normal(size=(n_features))
-                continue
-
+        for t in range(start_index, n_samples):
             ar = np.zeros([n_features, 1])
             for i in range(p):
                 ar += np.dot(ar_coefs[i], X[:, t - i - 1].reshape(-1, 1))
