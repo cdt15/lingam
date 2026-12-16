@@ -35,7 +35,10 @@ class LongitudinalLiNGAM:
         prior_knowledge : array-like, shape (T, n_lags + 1, n_features, n_features), optional (default=None)
             Prior knowledge used for causal discovery, where ``n_features`` is the number of features.
 
-            The elements of prior knowledge matrix are defined as follows [1]_:
+            Row ``j`` is the destination and column ``i`` is the source.
+            The element ``prior_knowledge[t, tau, j, i]`` constrains the edge from
+            ``x_i(t - tau)`` to ``x_j(t)``. ``tau = 0`` is the instantaneous edge.
+            The element is defined as follows [1]_:
 
             * ``0`` : :math:`x_i` does not have a directed path to :math:`x_j`
             * ``1`` : :math:`x_i` has a directed path to :math:`x_j`

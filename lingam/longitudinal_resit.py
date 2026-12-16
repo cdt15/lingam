@@ -52,11 +52,14 @@ class LongitudinalRESIT:
             Prior knowledge used for the instantaneous causal graph,
             assuming a common causal structure across all time points.
             A single matrix of shape (n_vars, n_vars).
+            Row ``j`` is the destination and column ``i`` is the source.
             Values: 0=no edge, 1=edge exists, -1=unknown.
         prior_knowledge_lag : array-like, optional (default=None)
             Prior knowledge used for the lag causal graph,
             assuming a common causal structure across all time points.
             A single tensor of shape (n_lags, n_vars, n_vars).
+            ``prior_knowledge_lag[k - 1, j, i]`` constrains the edge from
+            x_i(t - k) to x_j(t).
             Values: 0=no edge, 1=edge exists, -1=unknown.
         alpha : float, optional (default=0.01)
             Alpha level for HSIC independence test when removing superfluous edges.
