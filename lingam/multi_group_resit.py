@@ -133,8 +133,11 @@ class MultiGroupRESIT:
         results : array-like, shape (BootstrapResult, ...)
             Returns the results of bootstrapping for multiple datasets.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
-        X_list = self._check_X_list(X_list)
+        X_list = model._check_X_list(X_list)
 
         if isinstance(n_sampling, (numbers.Integral, np.integer)):
             if not 0 < n_sampling:
@@ -144,17 +147,17 @@ class MultiGroupRESIT:
 
         # Bootstrapping
         adjacency_matrices_list = np.zeros(
-            [len(X_list), n_sampling, self._n_features, self._n_features]
+            [len(X_list), n_sampling, model._n_features, model._n_features]
         )
         total_effects_list = np.zeros(
-            [len(X_list), n_sampling, self._n_features, self._n_features]
+            [len(X_list), n_sampling, model._n_features, model._n_features]
         )
         causal_orders = []
         for n in range(n_sampling):
             resampled_X_list = [resample(X) for X in X_list]
-            self.fit(resampled_X_list)
-            causal_orders.append(list(self._causal_order))
-            for i, am in enumerate(self._adjacency_matrices):
+            model.fit(resampled_X_list)
+            causal_orders.append(list(model._causal_order))
+            for i, am in enumerate(model._adjacency_matrices):
                 adjacency_matrices_list[i][n] = am
 
         result_list = []

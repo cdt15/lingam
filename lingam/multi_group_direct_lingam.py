@@ -2,6 +2,7 @@
 Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
+import copy
 import itertools
 import numbers
 import warnings
@@ -121,8 +122,11 @@ class MultiGroupDirectLiNGAM(DirectLiNGAM):
         results : array-like, shape (BootstrapResult, ...)
             Returns the results of bootstrapping for multiple datasets.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
-        X_list = self._check_X_list(X_list)
+        X_list = model._check_X_list(X_list)
 
         if isinstance(n_sampling, (numbers.Integral, np.integer)):
             if not 0 < n_sampling:
@@ -132,24 +136,24 @@ class MultiGroupDirectLiNGAM(DirectLiNGAM):
 
         # Bootstrapping
         adjacency_matrices_list = np.zeros(
-            [len(X_list), n_sampling, self._n_features, self._n_features]
+            [len(X_list), n_sampling, model._n_features, model._n_features]
         )
         total_effects_list = np.zeros(
-            [len(X_list), n_sampling, self._n_features, self._n_features]
+            [len(X_list), n_sampling, model._n_features, model._n_features]
         )
         causal_orders = []
         for n in range(n_sampling):
             resampled_X_list = [resample(X) for X in X_list]
-            self.fit(resampled_X_list)
-            causal_orders.append(list(self._causal_order))
+            model.fit(resampled_X_list)
+            causal_orders.append(list(model._causal_order))
 
-            for i, am in enumerate(self._adjacency_matrices):
+            for i, am in enumerate(model._adjacency_matrices):
                 adjacency_matrices_list[i][n] = am
 
             # Calculate total effects
-            for c, from_ in enumerate(self._causal_order):
-                for to in self._causal_order[c + 1 :]:
-                    effects = self.estimate_total_effect2(from_, to)
+            for c, from_ in enumerate(model._causal_order):
+                for to in model._causal_order[c + 1 :]:
+                    effects = model.estimate_total_effect2(from_, to)
                     for i, effect in enumerate(effects):
                         total_effects_list[i, n, to, from_] = effect
 

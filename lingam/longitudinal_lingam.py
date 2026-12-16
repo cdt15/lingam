@@ -2,6 +2,7 @@
 Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
+import copy
 import itertools
 import numbers
 import warnings
@@ -210,6 +211,9 @@ class LongitudinalLiNGAM:
         results : array-like, shape (BootstrapResult, ...)
             Returns the results of bootstrapping for multiple datasets.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
         if not isinstance(X_list, (list, np.ndarray)):
             raise ValueError("X_list must be a array-like.")
@@ -217,53 +221,53 @@ class LongitudinalLiNGAM:
         if len(X_list) < 2:
             raise ValueError("X_list must be a list containing at least two items")
 
-        self._T = len(X_list)
-        self._n = check_array(X_list[0]).shape[0]
-        self._p = check_array(X_list[0]).shape[1]
+        model._T = len(X_list)
+        model._n = check_array(X_list[0]).shape[0]
+        model._p = check_array(X_list[0]).shape[1]
         X_t = []
         for X in X_list:
             X = check_array(X)
-            if X.shape != (self._n, self._p):
+            if X.shape != (model._n, model._p):
                 raise ValueError("X_list must be a list with the same shape")
             X_t.append(X)
 
         # Check and set start_from_t
         if start_from_t is None:
-            start_from_t = self._n_lags
+            start_from_t = model._n_lags
         else:
-            if start_from_t < self._n_lags:
-                raise ValueError(f"start_from_t must be greater than or equal to n_lags ({self._n_lags})")
+            if start_from_t < model._n_lags:
+                raise ValueError(f"start_from_t must be greater than or equal to n_lags ({model._n_lags})")
 
         # Bootstrapping
         adjacency_matrices = np.zeros(
-            (n_sampling, self._T, 1 + self._n_lags, self._p, self._p)
+            (n_sampling, model._T, 1 + model._n_lags, model._p, model._p)
         )
-        total_effects = np.zeros((n_sampling, self._T * self._p, self._T * self._p))
+        total_effects = np.zeros((n_sampling, model._T * model._p, model._T * model._p))
         for i in range(n_sampling):
-            resampled_X_t = np.empty((self._T, self._n, self._p))
-            indices = np.random.randint(0, self._n, size=(self._n,))
-            for t in range(self._T):
+            resampled_X_t = np.empty((model._T, model._n, model._p))
+            indices = np.random.randint(0, model._n, size=(model._n,))
+            for t in range(model._T):
                 resampled_X_t[t] = X_t[t][indices, :]
 
-            self.fit(resampled_X_t)
-            adjacency_matrices[i] = self._adjacency_matrices
+            model.fit(resampled_X_t)
+            adjacency_matrices[i] = model._adjacency_matrices
 
             # Calculate total effects
-            for from_t in range(start_from_t, self._T):
-                for c, from_ in enumerate(self._causal_orders[from_t]):
+            for from_t in range(start_from_t, model._T):
+                for c, from_ in enumerate(model._causal_orders[from_t]):
                     to_t = from_t
-                    for to in self._causal_orders[from_t][c + 1 :]:
+                    for to in model._causal_orders[from_t][c + 1 :]:
                         total_effects[
-                            i, to_t * self._p + to, from_t * self._p + from_
-                        ] = self.estimate_total_effect2(from_t, from_, to_t, to)
+                            i, to_t * model._p + to, from_t * model._p + from_
+                        ] = model.estimate_total_effect2(from_t, from_, to_t, to)
 
-                    for to_t in range(from_t + 1, self._T):
-                        for to in self._causal_orders[to_t]:
+                    for to_t in range(from_t + 1, model._T):
+                        for to in model._causal_orders[to_t]:
                             total_effects[
-                                i, to_t * self._p + to, from_t * self._p + from_
-                            ] = self.estimate_total_effect2(from_t, from_, to_t, to)
+                                i, to_t * model._p + to, from_t * model._p + from_
+                            ] = model.estimate_total_effect2(from_t, from_, to_t, to)
 
-        return LongitudinalBootstrapResult(self._T, adjacency_matrices, total_effects)
+        return LongitudinalBootstrapResult(model._T, adjacency_matrices, total_effects)
 
     def estimate_total_effect(self, X_t, from_t, from_index, to_t, to_index):
         """Estimate total effect using causal model.

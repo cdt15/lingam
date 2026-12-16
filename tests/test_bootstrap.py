@@ -1,8 +1,14 @@
+import copy
 import os
 
 import numpy as np
 import pandas as pd
+import pytest
+from sklearn.linear_model import LinearRegression
+
+import lingam
 from lingam.bootstrap import BootstrapMixin, BootstrapResult
+from lingam.experimental.abic_lingam import ABICLiNGAM
 
 
 class DummyBoostrapMixin(BootstrapMixin):
@@ -464,3 +470,94 @@ def test_bootstrap_invalid_data():
     else:
         raise AssertionError
 
+
+def _same(a, b):
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and np.array_equal(a, b, equal_nan=True)
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, np.random.Generator):
+        return _same(a.bit_generator.state, b.bit_generator.state)
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    if hasattr(a, "__dict__"):
+        return type(a) is type(b) and _same(vars(a), vars(b))
+    return a == b or (a != a and b != b)
+
+
+def _data(n_samples=100, seed=0):
+    rng = np.random.default_rng(seed)
+    x0 = rng.uniform(size=n_samples)
+    x1 = 0.8 * x0 + rng.uniform(size=n_samples)
+    x2 = 0.7 * x1 + rng.uniform(size=n_samples)
+    return np.array([x0, x1, x2]).T
+
+
+# (model, arguments of fit, arguments of bootstrap without n_sampling)
+_BOOTSTRAP_MODELS = {
+    "DirectLiNGAM": (lambda: lingam.DirectLiNGAM(), lambda: (_data(),), lambda: (_data(),)),
+    "ICALiNGAM": (lambda: lingam.ICALiNGAM(random_state=0), lambda: (_data(),), lambda: (_data(),)),
+    "RESIT": (
+        lambda: lingam.RESIT(regressor=LinearRegression()),
+        lambda: (_data(),),
+        lambda: (_data(),),
+    ),
+    "BottomUpParceLiNGAM": (
+        lambda: lingam.BottomUpParceLiNGAM(),
+        lambda: (_data(),),
+        lambda: (_data(),),
+    ),
+    # RCD finds no edge in 100 samples, so a resample often equals the original fit
+    "RCD": (lambda: lingam.RCD(), lambda: (_data(300),), lambda: (_data(300),)),
+    "HighDimDirectLiNGAM": (lambda: lingam.HighDimDirectLiNGAM(), lambda: (_data(),), lambda: (_data(),)),
+    "mLiNGAM": (lambda: lingam.mLiNGAM(), lambda: (_data(),), lambda: (_data(),)),
+    "ABICLiNGAM": (lambda: ABICLiNGAM(max_outer=3), lambda: (_data(),), lambda: (_data(),)),
+    "GroupLiNGAM": (lambda: lingam.GroupLiNGAM(), lambda: (_data(),), lambda: (_data(),)),
+    "GroupDirectLiNGAM": (
+        lambda: lingam.GroupDirectLiNGAM(),
+        lambda: (_data(), [[0], [1, 2]]),
+        lambda: (_data(), [[0], [1, 2]]),
+    ),
+    "MultiGroupDirectLiNGAM": (
+        lambda: lingam.MultiGroupDirectLiNGAM(),
+        lambda: ([_data(seed=0), _data(seed=1)],),
+        lambda: ([_data(seed=0), _data(seed=1)],),
+    ),
+    "MultiGroupRCD": (
+        lambda: lingam.MultiGroupRCD(),
+        lambda: ([_data(300, seed=0), _data(300, seed=1)],),
+        lambda: ([_data(300, seed=0), _data(300, seed=1)],),
+    ),
+    "MultiGroupRESIT": (
+        lambda: lingam.MultiGroupRESIT(regressor=LinearRegression()),
+        lambda: ([_data(seed=0), _data(seed=1)],),
+        lambda: ([_data(seed=0), _data(seed=1)],),
+    ),
+    "LongitudinalLiNGAM": (
+        lambda: lingam.LongitudinalLiNGAM(),
+        lambda: ([_data(seed=s) for s in range(3)],),
+        lambda: ([_data(seed=s) for s in range(3)],),
+    ),
+    "LongitudinalRESIT": (
+        lambda: lingam.LongitudinalRESIT(regressor=LinearRegression()),
+        lambda: ([_data(seed=s) for s in range(3)],),
+        lambda: ([_data(seed=s) for s in range(3)],),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(_BOOTSTRAP_MODELS))
+@pytest.mark.parametrize("fitted", [True, False])
+def test_bootstrap_keeps_model_state(name, fitted):
+    new_model, fit_args, bootstrap_args = _BOOTSTRAP_MODELS[name]
+    model = new_model()
+    if fitted:
+        model.fit(*fit_args())
+    before = copy.deepcopy(vars(model))
+
+    model.bootstrap(*bootstrap_args(), n_sampling=2)
+
+    # a fitted model describes the original data, a new model stays unfitted
+    assert _same(vars(model), before)

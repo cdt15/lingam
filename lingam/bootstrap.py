@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import numbers
 
 import numpy as np
@@ -30,6 +31,9 @@ class BootstrapMixin:
         result : BootstrapResult
             Returns the result of bootstrapping.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
         X = check_array(X)
 
@@ -47,16 +51,16 @@ class BootstrapMixin:
         causal_orders = []
         for i in range(n_sampling):
             resampled_X, resampled_index = resample(X, index)
-            self.fit(resampled_X)
-            adjacency_matrices[i] = self._adjacency_matrix
+            model.fit(resampled_X)
+            adjacency_matrices[i] = model._adjacency_matrix
 
             # Calculate total effects
             total_effects[i] = calculate_total_effect_matrix(
-                self._adjacency_matrix, self._causal_order
+                model._adjacency_matrix, model._causal_order
             )
 
             resampled_indices.append(resampled_index)
-            causal_orders.append(list(self._causal_order))
+            causal_orders.append(list(model._causal_order))
 
         return BootstrapResult(
             adjacency_matrices,

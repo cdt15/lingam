@@ -3,6 +3,7 @@ Python implementation of the LiNGAM algorithms.
 The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
+import copy
 import itertools
 import numbers
 import warnings
@@ -536,6 +537,9 @@ class RCD:
         result : BootstrapResult
             Returns the result of bootstrapping.
         """
+        # Fit a copy, so that the fitted model of this object stays unchanged.
+        model = copy.deepcopy(self)
+
         # Check parameters
         X = check_array(X)
 
@@ -550,12 +554,12 @@ class RCD:
         total_effects = np.zeros([n_sampling, X.shape[1], X.shape[1]])
         for i in range(n_sampling):
             resampled_X = resample(X)
-            self.fit(resampled_X)
-            adjacency_matrices[i] = self._adjacency_matrix
+            model.fit(resampled_X)
+            adjacency_matrices[i] = model._adjacency_matrix
 
             # Calculate total effects
-            for to, ancestors in enumerate(self._ancestors_list):
+            for to, ancestors in enumerate(model._ancestors_list):
                 for from_ in ancestors:
-                    total_effects[i, to, from_] = self.estimate_total_effect2(from_, to)
+                    total_effects[i, to, from_] = model.estimate_total_effect2(from_, to)
 
         return BootstrapResult(adjacency_matrices, total_effects)
