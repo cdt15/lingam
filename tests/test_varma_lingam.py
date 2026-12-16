@@ -289,6 +289,42 @@ def test_bootstrap_invalid():
     else:
         raise AssertionError
 
+def test_bootstrap_resamples_residuals_of_original_fit(monkeypatch):
+    import lingam.varma_lingam as varma_lingam
+
+    rng = np.random.default_rng(0)
+    X = rng.uniform(-1, 1, (150, 2))
+    phi = np.array([[[0.5, 0.0], [0.0, 0.3]]])
+    theta = np.array([[[0.4, 0.0], [0.0, 0.2]]])
+
+    fitted_residuals = []
+    resampled = []
+    original_fit = VARMALiNGAM.fit
+    original_resample = varma_lingam.resample
+
+    def fit_spy(self, X):
+        result = original_fit(self, X)
+        fitted_residuals.append(np.array(self._residuals))
+        return result
+
+    def resample_spy(array, *args, **kwargs):
+        resampled.append(np.array(array))
+        return original_resample(array, *args, **kwargs)
+
+    monkeypatch.setattr(VARMALiNGAM, "fit", fit_spy)
+    monkeypatch.setattr(varma_lingam, "resample", resample_spy)
+
+    model = VARMALiNGAM(
+        order=(1, 1), criterion=None, prune=False, ar_coefs=phi, ma_coefs=theta
+    )
+    model.bootstrap(X, n_sampling=4)
+
+    # the first fit is the one on the original data
+    assert len(resampled) == 4
+    for residuals in resampled:
+        assert np.array_equal(residuals, fitted_residuals[0])
+
+
 def test_estimate_total_effect_invalid():
     X, psi0, phi1, omega1, causal_order = generate_data(n=3, T=30)
 
