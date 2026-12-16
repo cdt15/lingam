@@ -440,11 +440,16 @@ class VARMALiNGAM:
         """"""
         n_features = X.shape[1]
 
+        # ``ee`` has no rows for the first samples if the coefficients are given
+        n_samples = ee.shape[0]
+        start = X.shape[0] - n_samples
+
         # join X(t), X(t-1) and e(t-1)
-        X_joined = np.zeros((X.shape[0], X.shape[1] * (1 + order[0] + order[1])))
+        X_joined = np.zeros((n_samples, X.shape[1] * (1 + order[0] + order[1])))
         for p in range(1 + order[0]):
             pos = n_features * p
-            X_joined[:, pos : pos + n_features] = np.roll(X[:, 0:n_features], p, axis=0)
+            lagged = np.roll(X[:, 0:n_features], p, axis=0)
+            X_joined[:, pos : pos + n_features] = lagged[start:]
 
         for q in range(order[1]):
             pos = n_features * (1 + order[0]) + n_features * q
