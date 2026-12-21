@@ -4,6 +4,8 @@ The LiNGAM Project: https://sites.google.com/view/sshimizu06/lingam
 """
 
 import os
+from itertools import product
+from types import SimpleNamespace
 
 import numpy as np
 import sys
@@ -11,6 +13,37 @@ sys.path.append('D:/Codes/Git/lingam')
 import lingam
 
 DATA_DIR_PATH = os.path.dirname(__file__)
+
+
+def test_fit_lim_evaluates_orientations_as_they_are_generated(monkeypatch):
+    X = np.array([[-2.0, -2.0], [-2.0, 2.0], [2.0, -2.0], [2.0, 2.0]])
+    initial_graph = np.array([[0.0, 0.5], [0.0, 0.0]])
+    reversed_graph = np.array([[0.0, 0.0], [1.0, 0.0]])
+    weights = np.concatenate([initial_graph.ravel(), np.zeros(initial_graph.size)])
+    monkeypatch.setattr(
+        lingam.lim.sopt, "minimize", lambda *args, **kwargs: SimpleNamespace(x=weights)
+    )
+
+    scored_graphs = []
+    digraph = lingam.lim.nx.DiGraph
+
+    def record_graph(adjacency):
+        scored_graphs.append(adjacency)
+        return digraph(adjacency)
+
+    monkeypatch.setattr(lingam.lim, "nx", SimpleNamespace(DiGraph=record_graph))
+
+    def check_orientations(*args, **kwargs):
+        yield from product(*args, **kwargs)
+        assert len(scored_graphs) == 2
+
+    monkeypatch.setattr(lingam.lim, "product", check_orientations)
+
+    result = lingam.LiM(max_iter=1).fit(X, np.ones((1, X.shape[1])))
+
+    # The two directions score identically, so the initial graph stays selected.
+    np.testing.assert_array_equal(result, initial_graph)
+    np.testing.assert_array_equal(scored_graphs, [initial_graph, reversed_graph])
 
 
 def test_fit_lim():
