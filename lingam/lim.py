@@ -327,13 +327,12 @@ class LiM:
             I = np.where(W_est != 0)
             # check directions
             W_min_lss = np.copy(W_est)
-            candi_setting = list(
-                product(range(2), repeat=len(I[0]))
-            )  # 1:reverse the direction； 0:unchanged
-            for candi_setting_i in range(1, len(candi_setting)):
+            reversal_settings = product(range(2), repeat=len(I[0]))
+            next(reversal_settings)  # The unchanged directions are already scored.
+            for reverse_edges in reversal_settings:
                 W_tmp = np.copy(W_est)
                 for iii in range(len(I[0])):  # transform to W_tmp
-                    if candi_setting[candi_setting_i][iii] == 1:
+                    if reverse_edges[iii] == 1:
                         W_tmp[I[0][iii], I[1][iii]] = 0
                         W_tmp[I[1][iii], I[0][iii]] = 1
                 lss, lss_G = _loss(W_tmp)
