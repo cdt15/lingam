@@ -2,6 +2,7 @@ import os
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from lingam.direct_lingam import DirectLiNGAM
 from lingam.var_lingam import VARLiNGAM
@@ -204,3 +205,42 @@ def test_estimate_total_effect_invalid():
 
     # warning
     model.estimate_total_effect(X, 2, 1)
+
+
+@pytest.mark.parametrize("lags", [1, 3])
+def test_pruning_preserves_lagged_design_matrix(monkeypatch, lags):
+    X = np.arange(48, dtype=np.float32).reshape(8, 6)[:, ::2]
+    causal_order = [2, 0, 1]
+    seen = []
+
+    def record_design(design, predictors, target):
+        seen.append(design.copy())
+        assert design.dtype == np.float64
+        assert predictors == list(range(design.shape[1] - 1))
+        assert target == design.shape[1] - 1
+        return np.arange(1, target + 1, dtype=float)
+
+    def fixed_causal_order(estimator, residuals):
+        estimator._causal_order = causal_order
+        estimator._adjacency_matrix = np.zeros((residuals.shape[1], residuals.shape[1]))
+        return estimator
+
+    monkeypatch.setattr("lingam.var_lingam.predict_adaptive_lasso", record_design)
+    monkeypatch.setattr(DirectLiNGAM, "fit", fixed_causal_order)
+    model = VARLiNGAM(lags=lags, ar_coefs=np.zeros((lags, 3, 3))).fit(X)
+    B_taus = model.adjacency_matrices_
+
+    for feature, design in enumerate(seen):
+        ancestors = causal_order[: causal_order.index(feature)]
+        expected = [
+            [*X[t, ancestors], *X[t - lags : t][::-1].reshape(-1), X[t, feature]]
+            for t in range(len(X) - 1, lags - 1, -1)
+        ]
+        np.testing.assert_array_equal(design, expected)
+        np.testing.assert_array_equal(B_taus[0, feature, ancestors], np.arange(1, len(ancestors) + 1))
+        np.testing.assert_array_equal(
+            B_taus[1:, feature, :].reshape(-1),
+            np.arange(len(ancestors) + 1, design.shape[1]),
+        )
+
+    assert len(seen) == X.shape[1]
