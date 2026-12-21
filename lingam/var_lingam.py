@@ -379,6 +379,7 @@ class VARLiNGAM:
         for i in range(self._lags):
             stacked.append(np.roll(stacked[-1], -1, axis=0))
         blocks = np.array(list(zip(*stacked)))[: -self._lags]
+        lagged = blocks[:, 1:].reshape(len(blocks), n_features * self._lags)
 
         for i in range(n_features):
             causal_order_no = causal_order.index(i)
@@ -386,12 +387,9 @@ class VARLiNGAM:
 
             obj = np.zeros((len(blocks)))
             exp = np.zeros((len(blocks), causal_order_no + n_features * self._lags))
-            for j, block in enumerate(blocks):
-                obj[j] = block[0][i]
-                exp[j:] = np.concatenate(
-                    [block[0][ancestor_indexes].flatten(), block[1:][:].flatten()],
-                    axis=0,
-                )
+            obj[:] = blocks[:, 0, i]
+            exp[:, :causal_order_no] = blocks[:, 0, ancestor_indexes]
+            exp[:, causal_order_no:] = lagged
 
             # adaptive lasso
             predictors = [i for i in range(exp.shape[1])]
