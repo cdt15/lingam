@@ -75,6 +75,35 @@ def test_fit_success():
     model = LongitudinalLiNGAM(prior_knowledge=pk)
     model.fit(X_list)
 
+def test_fit_lag_order():
+    # x0(t-1) --> x0(t), x1(t-2) --> x2(t), x0(t) --> x1(t)
+    rng = np.random.RandomState(0)
+    B_0 = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    B_1 = np.array([[0.8, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    B_2 = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, -0.7, 0.0]])
+
+    X_list = [rng.uniform(-1, 1, size=(2000, 3)) for _ in range(2)]
+    for t in range(2, 4):
+        e = rng.uniform(-1, 1, size=(2000, 3))
+        X = B_1 @ X_list[t - 1].T + B_2 @ X_list[t - 2].T + e.T
+        X_list.append((np.linalg.inv(np.eye(3) - B_0) @ X).T)
+
+    pk = np.ones((4, 3, 3, 3)) * -1
+    for prior_knowledge in [None, pk]:
+        model = LongitudinalLiNGAM(n_lags=2, prior_knowledge=prior_knowledge)
+        model.fit(X_list)
+
+        for t in range(2, 4):
+            # check B(t,t), B(t,t-1), B(t,t-2)
+            assert np.allclose(model.adjacency_matrices_[t, 0], B_0, atol=0.1)
+            assert np.allclose(model.adjacency_matrices_[t, 1], B_1, atol=0.1)
+            assert np.allclose(model.adjacency_matrices_[t, 2], B_2, atol=0.1)
+
+        # x0(2) --> x0(3) --> x1(3)
+        te = model.estimate_total_effect2(2, 0, 3, 1)
+        assert abs(te - 0.4) < 0.1
+
+
 def test_fit_invalid_data():
     # Different features
     x0 = np.random.uniform(size=1000)

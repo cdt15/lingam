@@ -168,7 +168,6 @@ class LongitudinalLiNGAM:
                 for lag in range(n_taus):
                     adjs[t, lag] = adj[t, t - lag]
             adjs[:self._n_lags] = np.nan
-            adjs[:, 1:] = adjs[:, 1:][:, ::-1]
 
             # make causal_orders
             causal_orders = []
@@ -425,7 +424,8 @@ class LongitudinalLiNGAM:
             reg = LinearRegression()
             reg.fit(X.T, y.T)
 
-            M_tau[t, :self._n_lags] = np.split(reg.coef_, self._n_lags, axis=1)
+            # the predictors are ordered from X(t-n_lags) to X(t-1)
+            M_tau[t] = np.split(reg.coef_, self._n_lags, axis=1)[::-1]
             N_t[t] = X_t[t] - reg.coef_ @ X
 
         return M_tau, N_t
